@@ -25,6 +25,7 @@ dependencies = [
 [project.optional-dependencies]
 export = ["onnx>=1.14", "onnxruntime>=1.15"]
 dev = ["pytest>=8", "ruff>=0.6"]
+legacy = ["mediapipe==0.10.21"]
 
 [project.scripts]
 deepfake-detect = "deepfake_detection.cli:main"

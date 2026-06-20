@@ -53,6 +53,11 @@ checkpoints continue to use their stored architecture metadata.
 - Temporal forward pass produced finite output with shape `(1, 3)`.
 - Frame CLI inference produced an annotated JPEG.
 - Frame Grad-CAM produced a valid heatmap JPEG.
+- MediaPipe face extraction matched the original `model_selection=1` setup.
+- Frame video inference produced an annotated MP4.
+- Temporal video inference produced an annotated MP4 after filling its
+  16-frame buffer.
+- Frame and temporal soft-voting ensemble inference produced an annotated MP4.
 - Full lint suite passed.
 - Full unit test suite passed.
 
@@ -83,20 +88,20 @@ branch-provided sample corpus.
 
 Frame checkpoint, 60 labeled images:
 
-- accuracy: 33.3%;
-- macro-F1: 17.8%;
-- confusion matrix: `[[0, 19, 1], [0, 20, 0], [4, 16, 0]]`.
+- accuracy: 35.0%;
+- macro-F1: 20.3%;
+- confusion matrix: `[[1, 19, 0], [0, 20, 0], [3, 17, 0]]`.
 
 Temporal checkpoint, 15 labeled videos:
 
-- accuracy: 40.0%;
-- macro-F1: 31.2%;
-- confusion matrix: `[[4, 0, 1], [2, 0, 3], [3, 0, 2]]`.
+- accuracy: 46.7%;
+- macro-F1: 35.6%;
+- confusion matrix: `[[5, 0, 0], [2, 0, 3], [3, 0, 2]]`.
 
-The sample set and temporal sampling process may differ from the original
-training distribution, so this is not a definitive benchmark. It does show
-that the high stored metrics should not be treated as evidence of
-generalization.
+These tests use the original MediaPipe face detector configuration. The sample
+set and temporal sampling process may still differ from the original training
+distribution, so this is not a definitive benchmark. It does show that the
+high stored metrics should not be treated as evidence of generalization.
 
 ## Advantages
 
@@ -145,4 +150,3 @@ Before deployment:
 4. compare against newly trained current-format checkpoints;
 5. retain the legacy model only if it outperforms the reproducible model on
    external data.
-

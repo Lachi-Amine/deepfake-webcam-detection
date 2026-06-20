@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import random
+from importlib import import_module
 from pathlib import Path
 
 import numpy as np
@@ -77,9 +78,7 @@ def save_checkpoint(path: Path, model, optimizer, epoch, metrics, mode, config):
 
 
 def _safe_load_checkpoint(path: str | Path, device: torch.device) -> dict:
-    numpy_core = getattr(np, "_core", None)
-    if numpy_core is None:
-        numpy_core = np.core
+    numpy_multiarray = import_module("numpy.core.multiarray")
     numpy_dtype_types = {
         type(np.dtype(np.int64)),
         type(np.dtype(np.float64)),
@@ -90,7 +89,7 @@ def _safe_load_checkpoint(path: str | Path, device: torch.device) -> dict:
         (np.ndarray, "numpy.ndarray"),
         (np.dtype, "numpy.dtype"),
         (
-            numpy_core.multiarray._reconstruct,
+            numpy_multiarray._reconstruct,
             "numpy.core.multiarray._reconstruct",
         ),
         *numpy_dtype_types,

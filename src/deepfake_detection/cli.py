@@ -7,7 +7,7 @@ from pathlib import Path
 from .analysis import robustness_report, save_gradcam
 from .config import load_config
 from .data import create_split_manifest
-from .inference import predict_image
+from .inference import predict_ensemble_video, predict_image, predict_video
 from .preprocessing import preprocess_dataset
 from .training import evaluate_checkpoint, train
 
@@ -34,6 +34,22 @@ def build_parser() -> argparse.ArgumentParser:
     predict.add_argument("image")
     predict.add_argument("--output", default="outputs/prediction.jpg")
     predict.add_argument("--device")
+
+    predict_video_command = commands.add_parser("predict-video")
+    predict_video_command.add_argument("checkpoint")
+    predict_video_command.add_argument("video")
+    predict_video_command.add_argument("--output", default="outputs/prediction.mp4")
+    predict_video_command.add_argument("--device")
+    predict_video_command.add_argument("--sequence-length", type=int, default=16)
+
+    ensemble = commands.add_parser("predict-ensemble-video")
+    ensemble.add_argument("frame_checkpoint")
+    ensemble.add_argument("temporal_checkpoint")
+    ensemble.add_argument("video")
+    ensemble.add_argument("--output", default="outputs/ensemble.mp4")
+    ensemble.add_argument("--device")
+    ensemble.add_argument("--sequence-length", type=int, default=16)
+    ensemble.add_argument("--frame-weight", type=float, default=0.4)
 
     robustness = commands.add_parser("robustness")
     robustness.add_argument("checkpoint")
@@ -66,6 +82,34 @@ def main(argv: list[str] | None = None) -> None:
                 predict_image(args.checkpoint, args.image, args.output, args.device), indent=2
             )
         )
+    elif args.command == "predict-video":
+        print(
+            json.dumps(
+                predict_video(
+                    args.checkpoint,
+                    args.video,
+                    args.output,
+                    args.device,
+                    args.sequence_length,
+                ),
+                indent=2,
+            )
+        )
+    elif args.command == "predict-ensemble-video":
+        print(
+            json.dumps(
+                predict_ensemble_video(
+                    args.frame_checkpoint,
+                    args.temporal_checkpoint,
+                    args.video,
+                    args.output,
+                    args.device,
+                    args.sequence_length,
+                    args.frame_weight,
+                ),
+                indent=2,
+            )
+        )
     elif args.command == "robustness":
         print(json.dumps(robustness_report(config, args.checkpoint, args.device), indent=2))
     elif args.command == "gradcam":
@@ -75,4 +119,3 @@ def main(argv: list[str] | None = None) -> None:
 
 if __name__ == "__main__":
     main()
-

@@ -27,10 +27,11 @@ three-class outputs.
 
 On the included branch-provided sample corpus:
 
-- the frame checkpoint scored 33.3% accuracy and 17.8% macro-F1 on 60 images;
-- the temporal checkpoint scored 40.0% accuracy and 31.2% macro-F1 on 15 videos.
+- the frame checkpoint scored 35.0% accuracy and 20.3% macro-F1 on 60 images;
+- the temporal checkpoint scored 46.7% accuracy and 35.6% macro-F1 on 15 videos.
 
-These checks use a small sample corpus and may not reproduce the original
-preprocessing or data distribution. They prove that the files execute, not
-that the stored 87–90% metrics generalize. Do not use the imported checkpoints
-as production models without evaluation on a representative held-out dataset.
+These checks use the original MediaPipe face-box configuration but still rely
+on a small sample corpus and may not reproduce the original data distribution.
+They prove that the files execute, not that the stored 87–90% metrics
+generalize. Do not use the imported checkpoints as production models without
+evaluation on a representative held-out dataset.

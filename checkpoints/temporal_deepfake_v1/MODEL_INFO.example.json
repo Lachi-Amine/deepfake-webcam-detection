@@ -15,9 +15,10 @@
   },
   "local_sample_smoke_test": {
     "dataset": "15 labeled videos under sample_data/video, one 16-frame sequence per video",
-    "accuracy": 0.4,
-    "macro_f1": 0.3116883116883117,
-    "confusion_matrix": [[4, 0, 1], [2, 0, 3], [3, 0, 2]],
+    "face_detector": "MediaPipe model_selection=1",
+    "accuracy": 0.4666666666666667,
+    "macro_f1": 0.35555555555555557,
+    "confusion_matrix": [[5, 0, 0], [2, 0, 3], [3, 0, 2]],
     "warning": "Compatibility smoke test only; sampling and preprocessing may differ from the original training run."
   }
 }

@@ -23,25 +23,77 @@ class ManifestRow:
 
 
 class FaceDetector:
-    """OpenCV Haar detector with a whole-image fallback for reproducible setup."""
+    """Face detector with MediaPipe support and an OpenCV fallback."""
 
-    def __init__(self, fallback_full_frame: bool = True):
+    def __init__(
+        self,
+        fallback_full_frame: bool = True,
+        backend: str = "opencv",
+    ):
+        if backend not in {"opencv", "mediapipe", "auto"}:
+            raise ValueError("backend must be opencv, mediapipe, or auto")
+        self.fallback_full_frame = fallback_full_frame
+        self.backend = backend
+        self._mediapipe_detector = None
+        if backend in {"mediapipe", "auto"}:
+            try:
+                import mediapipe as mp
+
+                self._mediapipe_detector = mp.solutions.face_detection.FaceDetection(
+                    model_selection=1,
+                    min_detection_confidence=0.5,
+                )
+                self.backend = "mediapipe"
+            except (AttributeError, ImportError):
+                if backend == "mediapipe":
+                    raise RuntimeError(
+                        "MediaPipe face detection is required for this operation. "
+                        "Install the project with: pip install -e '.[legacy]'"
+                    ) from None
+                self.backend = "opencv"
         cascade_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
         self.cascade = cv2.CascadeClassifier(str(cascade_path))
         if self.cascade.empty():
             raise RuntimeError(f"failed to load OpenCV face cascade: {cascade_path}")
-        self.fallback_full_frame = fallback_full_frame
 
     def detect(self, image: np.ndarray) -> list[tuple[int, int, int, int]]:
-        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-        boxes = self.cascade.detectMultiScale(
-            gray, scaleFactor=1.1, minNeighbors=5, minSize=(40, 40)
-        )
-        result = [(int(x), int(y), int(w), int(h)) for x, y, w, h in boxes]
+        if self.backend == "mediapipe":
+            result = self._detect_mediapipe(image)
+        else:
+            gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+            boxes = self.cascade.detectMultiScale(
+                gray, scaleFactor=1.1, minNeighbors=5, minSize=(40, 40)
+            )
+            result = [(int(x), int(y), int(w), int(h)) for x, y, w, h in boxes]
         if not result and self.fallback_full_frame:
             height, width = image.shape[:2]
             result = [(0, 0, width, height)]
         return sorted(result, key=lambda box: box[2] * box[3], reverse=True)
+
+    def _detect_mediapipe(self, image: np.ndarray) -> list[tuple[int, int, int, int]]:
+        height, width = image.shape[:2]
+        rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        detections = self._mediapipe_detector.process(rgb).detections
+        result = []
+        for detection in detections or []:
+            box = detection.location_data.relative_bounding_box
+            x1 = max(0, int(box.xmin * width))
+            y1 = max(0, int(box.ymin * height))
+            x2 = min(width, int((box.xmin + box.width) * width))
+            y2 = min(height, int((box.ymin + box.height) * height))
+            if x2 > x1 and y2 > y1:
+                result.append((x1, y1, x2 - x1, y2 - y1))
+        return result
+
+    def close(self) -> None:
+        if self._mediapipe_detector is not None:
+            self._mediapipe_detector.close()
+
+    def __enter__(self) -> FaceDetector:
+        return self
+
+    def __exit__(self, _exc_type, _exc_value, _traceback) -> None:
+        self.close()
 
 
 def _save_face(image: np.ndarray, box: tuple[int, int, int, int], output: Path, size: int):

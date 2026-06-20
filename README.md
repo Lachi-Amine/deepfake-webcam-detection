@@ -57,13 +57,12 @@ so a checkpoint cannot silently load into a different architecture.
 | Image inference | Yes | No |
 | Grad-CAM | Yes | No |
 | Robustness report | Yes | No |
-| Video/webcam inference | Not currently implemented | Not currently implemented |
-| Ensemble fusion | Not currently implemented | Not currently implemented |
+| Video-file inference | Yes | Yes |
+| Webcam inference | Not currently implemented | Not currently implemented |
+| Frame + temporal video ensemble | Yes | Yes |
 
-The original repository contained incomplete ensemble and real-time inference
-ideas. They were not copied into this project because they did not share a
-reliable model/checkpoint contract. Frame and temporal models are currently
-trained and evaluated independently.
+Frame and temporal models are trained independently. At video inference time,
+their class probabilities can be combined through weighted soft voting.
 
 ## How the complete pipeline works
 
@@ -264,6 +263,13 @@ pip install -e ".[dev]"
 ```
 
 This installs the `deepfake-detect` command.
+
+To use the imported legacy checkpoints with the same MediaPipe face detector
+used during their original preprocessing:
+
+```bash
+pip install -e ".[dev,legacy]"
+```
 
 For an NVIDIA GPU, install the appropriate CUDA-enabled PyTorch build from the
 official PyTorch instructions before installing this project. Confirm the
@@ -631,6 +637,8 @@ The loader identifies these models from their state-dictionary keys, rebuilds
 the exact legacy architecture, and still loads weights with `strict=True`.
 Checkpoint deserialization uses PyTorch's restricted `weights_only=True` mode
 with only the NumPy types required by the stored metrics allowlisted.
+Legacy inference automatically selects MediaPipe face detection with
+`model_selection=1`, matching the original preprocessing code.
 
 Test the local imported frame checkpoint:
 
@@ -649,6 +657,40 @@ and split manifest are available:
 deepfake-detect --config configs/default.yaml evaluate \
   checkpoints/temporal_deepfake_v1/best_model.pt
 ```
+
+Run frame-model video inference:
+
+```bash
+deepfake-detect --config configs/default.yaml predict-video \
+  checkpoints/frame_deepfake_v1/best_model.pt \
+  path/to/video.mp4 \
+  --output outputs/frame-video.mp4
+```
+
+Run temporal-model video inference:
+
+```bash
+deepfake-detect --config configs/default.yaml predict-video \
+  checkpoints/temporal_deepfake_v1/best_model.pt \
+  path/to/video.mp4 \
+  --output outputs/temporal-video.mp4 \
+  --sequence-length 16
+```
+
+Run weighted frame + temporal ensemble inference:
+
+```bash
+deepfake-detect --config configs/default.yaml predict-ensemble-video \
+  checkpoints/frame_deepfake_v1/best_model.pt \
+  checkpoints/temporal_deepfake_v1/best_model.pt \
+  path/to/video.mp4 \
+  --output outputs/ensemble-video.mp4 \
+  --sequence-length 16 \
+  --frame-weight 0.4
+```
+
+`--frame-weight 0.4` assigns 40% of the fused probability to the frame model
+and 60% to the temporal model once the temporal buffer is full.
 
 ## Evaluate a trained checkpoint
 
@@ -873,7 +915,7 @@ Make sure:
 - It does not include trained deepfake-detection weights.
 - It does not guarantee accuracy on unseen manipulation methods.
 - It does not perform identity-level splitting automatically.
-- It does not currently provide ensemble, webcam, or video-file inference.
+- It does not currently provide webcam inference.
 - It does not replace external-dataset validation.
 - The included sample data is for pipeline testing, not final research results.
 
