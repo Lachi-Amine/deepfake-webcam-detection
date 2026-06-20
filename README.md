@@ -19,6 +19,22 @@ It provides a complete pipeline for:
 No trained deepfake-detection weights are included. The repository is ready to
 train, but you must provide data and run training yourself.
 
+Local installations may also contain two ignored legacy checkpoints imported
+from the original project:
+
+```text
+checkpoints/frame_deepfake_v1/best_model.pt
+checkpoints/temporal_deepfake_v1/best_model.pt
+```
+
+They are not uploaded to Git. See [checkpoints/README.md](checkpoints/README.md)
+and the tracked model information examples for hashes and reported metrics.
+Both execute successfully, but their accuracy on the included sample corpus is
+poor; consult the checkpoint README before relying on them.
+
+See [MODEL_REVIEW.md](MODEL_REVIEW.md) for the complete compatibility,
+performance, advantages, and limitations review.
+
 ## Classification task
 
 Every model predicts one of three classes:
@@ -603,6 +619,37 @@ not match.
 Only load checkpoints from trusted sources. PyTorch checkpoint files are not a
 safe format for untrusted downloads.
 
+### Imported legacy checkpoint format
+
+The imported frame and temporal models predate the current metadata format.
+They use the original branch architecture:
+
+- `timm` EfficientNet-B4 frame model;
+- `timm` EfficientNet-B4 plus a four-layer bidirectional LSTM temporal model.
+
+The loader identifies these models from their state-dictionary keys, rebuilds
+the exact legacy architecture, and still loads weights with `strict=True`.
+Checkpoint deserialization uses PyTorch's restricted `weights_only=True` mode
+with only the NumPy types required by the stored metrics allowlisted.
+
+Test the local imported frame checkpoint:
+
+```bash
+deepfake-detect --config configs/default.yaml predict-image \
+  checkpoints/frame_deepfake_v1/best_model.pt \
+  sample_data/image/real/real11.jpg \
+  --output outputs/legacy-frame-example.jpg \
+  --device cpu
+```
+
+The temporal checkpoint can be evaluated when a compatible processed dataset
+and split manifest are available:
+
+```bash
+deepfake-detect --config configs/default.yaml evaluate \
+  checkpoints/temporal_deepfake_v1/best_model.pt
+```
+
 ## Evaluate a trained checkpoint
 
 Frame checkpoint:
@@ -834,4 +881,3 @@ Make sure:
 
 See [BRANCH_REVIEW.md](BRANCH_REVIEW.md) for details about what was retained or
 rejected from the original `main`, `sxy`, `syr`, and `dataset_sample` branches.
-

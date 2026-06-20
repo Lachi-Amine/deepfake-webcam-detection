@@ -14,6 +14,7 @@ from tqdm import tqdm
 
 from .config import ModelConfig, ProjectConfig
 from .data import create_loaders
+from .legacy_models import build_legacy_model
 from .models import build_model, checkpoint_metadata
 
 
@@ -75,16 +76,55 @@ def save_checkpoint(path: Path, model, optimizer, epoch, metrics, mode, config):
     torch.save(payload, path)
 
 
+def _safe_load_checkpoint(path: str | Path, device: torch.device) -> dict:
+    numpy_core = getattr(np, "_core", None)
+    if numpy_core is None:
+        numpy_core = np.core
+    numpy_dtype_types = {
+        type(np.dtype(np.int64)),
+        type(np.dtype(np.float64)),
+        type(np.dtype(np.float32)),
+        type(np.dtype(np.bool_)),
+    }
+    safe_globals = [
+        (np.ndarray, "numpy.ndarray"),
+        (np.dtype, "numpy.dtype"),
+        (
+            numpy_core.multiarray._reconstruct,
+            "numpy.core.multiarray._reconstruct",
+        ),
+        *numpy_dtype_types,
+    ]
+    with torch.serialization.safe_globals(safe_globals):
+        checkpoint = torch.load(path, map_location=device, weights_only=True)
+    if not isinstance(checkpoint, dict):
+        raise ValueError("checkpoint root must be a dictionary")
+    return checkpoint
+
+
 def load_checkpoint(path: str | Path, device: torch.device):
-    checkpoint = torch.load(path, map_location=device, weights_only=False)
+    checkpoint = _safe_load_checkpoint(path, device)
     required = {"mode", "classes", "model_config", "model_state_dict"}
     missing = required - set(checkpoint)
-    if missing:
+    if not missing:
+        model_config = ModelConfig(**checkpoint["model_config"])
+        model = build_model(checkpoint["mode"], len(checkpoint["classes"]), model_config)
+    elif "model_state_dict" in checkpoint:
+        model, mode = build_legacy_model(checkpoint["model_state_dict"])
+        checkpoint = {
+            **checkpoint,
+            "mode": mode,
+            "classes": ["real", "filter", "deepfake"],
+            "checkpoint_format": (
+                "legacy_timm_efficientnet_b4"
+                if mode == "frame"
+                else "legacy_timm_efficientnet_b4_lstm"
+            ),
+        }
+    else:
         raise ValueError(f"checkpoint is missing required fields: {sorted(missing)}")
-    model_config = ModelConfig(**checkpoint["model_config"])
-    model = build_model(checkpoint["mode"], len(checkpoint["classes"]), model_config)
     model.load_state_dict(checkpoint["model_state_dict"], strict=True)
-    return model.to(device), checkpoint
+    return model.to(device).eval(), checkpoint
 
 
 def train(config: ProjectConfig, mode: str, device_name: str | None = None) -> Path:
@@ -167,4 +207,3 @@ def evaluate_checkpoint(
     loaders = create_loaders(config, checkpoint["mode"])
     criterion = nn.CrossEntropyLoss()
     return _run_epoch(model, loaders["test"], criterion, device)
-
