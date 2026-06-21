@@ -20,3 +20,5 @@ outputs/
 *.pt
 *.pth
 .DS_Store
+web/.next/
+web/node_modules/

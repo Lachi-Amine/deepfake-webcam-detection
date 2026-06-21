@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import deque
 from pathlib import Path
+from threading import Lock
 
 import cv2
 import numpy as np
@@ -56,6 +57,75 @@ def _prediction_result(classes: list[str], probabilities: np.ndarray) -> dict:
     }
 
 
+class FramePredictor:
+    """Load one frame checkpoint and reuse it for in-memory predictions."""
+
+    def __init__(
+        self,
+        checkpoint_path: str | Path,
+        device_name: str | None = None,
+        fallback_full_frame: bool = True,
+    ):
+        self.checkpoint_path = Path(checkpoint_path)
+        self.device = resolve_device(device_name)
+        self.model, self.checkpoint = load_checkpoint(self.checkpoint_path, self.device)
+        if self.checkpoint["mode"] != "frame":
+            raise ValueError("FramePredictor requires a frame checkpoint")
+        self.classes = list(self.checkpoint["classes"])
+        self.detector = FaceDetector(
+            fallback_full_frame=fallback_full_frame,
+            backend=_detector_backend(self.checkpoint),
+        )
+        self._lock = Lock()
+
+    @property
+    def metadata(self) -> dict:
+        return {
+            "mode": self.checkpoint["mode"],
+            "classes": self.classes,
+            "device": str(self.device),
+            "checkpoint": str(self.checkpoint_path),
+            "checkpoint_format": self.checkpoint.get("checkpoint_format", "current"),
+            "detector": self.detector.backend,
+            "input_size": 224,
+        }
+
+    def predict(self, image: np.ndarray) -> list[dict]:
+        if image.ndim != 3 or image.shape[2] != 3:
+            raise ValueError("expected a BGR image with three channels")
+        results = []
+        with self._lock:
+            boxes = self.detector.detect(image)
+            for box in boxes:
+                tensor = _face_tensor(image, box).unsqueeze(0).to(self.device)
+                result = _prediction_result(
+                    self.classes,
+                    _probabilities(self.model, tensor),
+                )
+                x, y, width, height = box
+                results.append(
+                    {
+                        **result,
+                        "box": {
+                            "x": x,
+                            "y": y,
+                            "width": width,
+                            "height": height,
+                        },
+                    }
+                )
+        return results
+
+    def close(self) -> None:
+        self.detector.close()
+
+    def __enter__(self) -> FramePredictor:
+        return self
+
+    def __exit__(self, _exc_type, _exc_value, _traceback) -> None:
+        self.close()
+
+
 def _annotate(
     image: np.ndarray,
     box: tuple[int, int, int, int],
@@ -80,26 +150,18 @@ def predict_image(
     output_path: str,
     device_name: str | None = None,
 ) -> list[dict]:
-    device = resolve_device(device_name)
-    model, checkpoint = load_checkpoint(checkpoint_path, device)
-    if checkpoint["mode"] != "frame":
-        raise ValueError("predict-image requires a frame checkpoint")
     image = cv2.imread(image_path)
     if image is None:
         raise FileNotFoundError(f"cannot read image: {image_path}")
-    results = []
-    with FaceDetector(
-        fallback_full_frame=True,
-        backend=_detector_backend(checkpoint),
-    ) as detector:
-        for box in detector.detect(image):
-            tensor = _face_tensor(image, box).unsqueeze(0).to(device)
-            result = _prediction_result(
-                checkpoint["classes"],
-                _probabilities(model, tensor),
-            )
-            results.append(result)
-            _annotate(image, box, result)
+    with FramePredictor(checkpoint_path, device_name) as predictor:
+        results = predictor.predict(image)
+    for result in results:
+        box = result.pop("box")
+        _annotate(
+            image,
+            (box["x"], box["y"], box["width"], box["height"]),
+            result,
+        )
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     if not cv2.imwrite(output_path, image):
         raise OSError(f"failed to write output image: {output_path}")

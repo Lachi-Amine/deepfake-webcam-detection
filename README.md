@@ -58,7 +58,7 @@ so a checkpoint cannot silently load into a different architecture.
 | Grad-CAM | Yes | No |
 | Robustness report | Yes | No |
 | Video-file inference | Yes | Yes |
-| Webcam inference | Not currently implemented | Not currently implemented |
+| Webcam inference | Yes, through the local Next.js dev UI | Not currently implemented |
 | Frame + temporal video ensemble | Yes | Yes |
 
 Frame and temporal models are trained independently. At video inference time,
@@ -203,7 +203,10 @@ architecture for real training.
 │   ├── inference.py              # Frame checkpoint image inference
 │   ├── models.py                 # Frame and temporal architectures
 │   ├── preprocessing.py          # Face detection and crop extraction
-│   └── training.py               # Training, evaluation, checkpoints
+│   ├── training.py               # Training, evaluation, checkpoints
+│   └── web_api.py                # Local API for webcam-frame inference
+├── web/                          # Next.js webcam development UI
+├── scripts/dev-webcam.sh         # Starts the API and UI together
 ├── tests/                        # Unit and smoke tests
 ├── .github/workflows/ci.yml      # GitHub Actions checks
 ├── BRANCH_REVIEW.md              # Review of all original branches
@@ -220,6 +223,66 @@ checkpoints/
 logs/
 outputs/
 ```
+
+## Webcam development UI
+
+The local GUI opens the laptop webcam in the browser, captures a JPEG snapshot,
+and sends it to the Python API on the same machine. The API keeps the frame
+model loaded between requests, detects the largest face, and returns the
+three-class probabilities.
+
+This UI uses the frame checkpoint only. The temporal checkpoint requires a
+rolling sequence of video frames and is not part of the current webcam path.
+
+Install the Python API and legacy-checkpoint dependencies:
+
+```bash
+source .venv/bin/activate
+pip install -e ".[web,legacy]"
+```
+
+Install the Next.js dependencies:
+
+```bash
+cd web
+npm install
+cd ..
+```
+
+Make sure this ignored local checkpoint exists:
+
+```text
+checkpoints/frame_deepfake_v1/best_model.pt
+```
+
+Start both development servers:
+
+```bash
+./scripts/dev-webcam.sh
+```
+
+Then open [http://localhost:3000](http://localhost:3000), select **Start
+camera**, allow webcam access, and select **Analyze frame**. **Auto scan**
+captures a frame about every 1.8 seconds.
+
+The defaults are:
+
+```text
+Next.js UI: http://localhost:3000
+Python API: http://127.0.0.1:8000
+```
+
+To select a different frame checkpoint or device:
+
+```bash
+DEEPFAKE_CHECKPOINT=/absolute/path/to/frame.pt \
+DEEPFAKE_DEVICE=cpu \
+./scripts/dev-webcam.sh
+```
+
+Frames are sent only to the local Python service. Do not expose this development
+API directly to the public internet; it has no authentication or production
+rate limiting.
 
 ## Requirements
 
